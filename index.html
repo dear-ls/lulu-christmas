@@ -232,11 +232,11 @@
   function loadAudio(i) {
    document.getElementById("overlay").innerHTML =
     '<div class="text-loading">正在下载音乐，请稍等...</div>';
-   const files = [
-    "./song1.mp3", // 探故知
-    "./song2.mp3", // 车窗外你和他
-    "./song3.mp3", // 下完这场雨
-    "./song4.mp3"  // 分飞
+  const files = [
+    "https://dear-ls.github.io/lulu-christmas/song1.mp3", // 探故知
+    "https://dear-ls.github.io/lulu-christmas/song2.mp3", // 车窗外你和他
+    "https://dear-ls.github.io/lulu-christmas/song3.mp3", // 下完这场雨
+    "https://dear-ls.github.io/lulu-christmas/song4.mp3"  // 分飞
    ];
 
    const file = files[i];
@@ -270,15 +270,15 @@
    reader.readAsArrayBuffer(files[0]);
   }
 
-  /* 新增：粒子文字函数 */
+  /* 优化版：高清、位置靠上、强音乐律动的粒子文字 */
   function addTextParticles(scene, uniforms, text) {
    const canvas = document.createElement("canvas");
    const ctx = canvas.getContext("2d");
-   canvas.width = 1024;
-   canvas.height = 180;
+   canvas.width = 1536;
+   canvas.height = 260;
 
    ctx.fillStyle = "#ffffff";
-   ctx.font = 'bold 88px "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", sans-serif';
+   ctx.font = 'bold 120px "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", sans-serif';
    ctx.textAlign = "center";
    ctx.textBaseline = "middle";
    ctx.fillText(text, canvas.width / 2, canvas.height / 2);
@@ -290,27 +290,28 @@
    const mIndices = [];
 
    const color = new THREE.Color();
-   const palette = ["#ffe6b3", "#ffd280", "#fff4d9", "#ffb899", "#f7e3c3"];
-   const sampleStep = 3; // 越小粒子越密
+   const palette = ["#fff2d6", "#ffe099", "#ffffff", "#ffd180"];
+   const sampleStep = 3; // 像素采样间隔，越小越细腻清晰
 
    for (let y = 0; y < canvas.height; y += sampleStep) {
     for (let x = 0; x < canvas.width; x += sampleStep) {
      const index = (y * canvas.width + x) * 4;
      const alpha = imageData[index + 3];
-     if (alpha > 128) {
-      const px = (x - canvas.width / 2) * 0.055;
-      const py = -(y - canvas.height / 2) * 0.055 + 10.5; // 调整 +10.5 可改变文字高低
-      const pz = -22 + rand(-0.6, 0.6); // 调整 -22 可改变文字远近
+     if (alpha > 150) { // 提高阈值过滤虚边，笔画更清晰
+      const px = (x - canvas.width / 2) * 0.032; // 宽度适中，避开两侧树尖
+      const py = -(y - canvas.height / 2) * 0.032 + 16.5; // 抬高位置到上方星空
+      const pz = -20; // 统一 z 轴，防止前后虚焦
 
-      positions.push(px + rand(-0.08, 0.08));
-      positions.push(py + rand(-0.08, 0.08));
+      positions.push(px + rand(-0.02, 0.02));
+      positions.push(py + rand(-0.02, 0.02));
       positions.push(pz);
 
       color.set(randChoise(palette));
       colors.push(color.r, color.g, color.b);
 
       phases.push(rand(TAU * 10));
-      mIndices.push(map(x, 0, canvas.width, 0.0, 1.0));
+      // 将文字从左到右映射到音频频谱的低~高频
+      mIndices.push(map(x, 0, canvas.width, 0.05, 0.65));
      }
     }
    }
@@ -331,18 +332,26 @@
 
     void main() {
      vColor = color;
-     float t = time * 0.002;
-     vec3 p = position;
-     p.y += sin(t + phase) * 0.08;
-     p.x += cos(t * 0.8 + phase) * 0.04;
+     float t = time * 0.0025;
 
+     // 读取音乐频谱振幅
      float audioAmp = texture2D(tAudioData, vec2(mIndex, 0.1)).r;
-     float pulse = 1.0 + clamp(audioAmp - 0.35, 0.0, 0.6) * 1.4;
+     float beat = clamp(audioAmp - 0.25, 0.0, 0.75);
 
-     vOpacity = 0.78 + 0.22 * sin(t * 1.5 + phase);
+     vec3 p = position;
+     // 随音乐产生明显的上下波浪律动
+     p.y += sin(t + phase) * 0.04 + beat * 1.6;
+     // 随音乐轻微向前弹出，增强立体感
+     p.z += beat * 1.8;
+
+     // 粒子大小随音乐节拍跳动（基础值 1.9 保持笔画清晰不糊）
+     float sizePulse = 1.9 + beat * 3.8;
+
+     // 亮度随音乐变亮，平时保持清晰可见
+     vOpacity = clamp(0.75 + beat * 0.8 + 0.12 * sin(t * 2.0 + phase), 0.0, 1.0);
 
      vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
-     gl_PointSize = (2.8 * pulse) * (100.0 / -mvPosition.z);
+     gl_PointSize = sizePulse * (100.0 / -mvPosition.z);
      gl_Position = projectionMatrix * mvPosition;
     }
    `;
